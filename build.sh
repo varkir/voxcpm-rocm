@@ -12,6 +12,7 @@ HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 BASE="${BASE:-$HERE}"                         # repo ini sendiri sekarang menjadi root base (berisi build/)
 
 if [ ! -d "$HERE/build" ]; then
+    mkdir -p "$HERE/build"
     echo "Cloning VoxCPM (docker-rocm)..." >&2
     git clone -b docker-rocm https://github.com/OpenBMB/VoxCPM.git "$HERE/build" || git clone https://github.com/OpenBMB/VoxCPM.git "$HERE/build"
 fi
