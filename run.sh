@@ -9,15 +9,20 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-BASE="${BASE:-$(dirname "$HERE")}"          # folder induk: berisi build/ models/ data/ ...
+BASE="${BASE:-$HERE}"                         # repo ini sendiri sekarang menjadi root base (berisi build/ models/ data/ ...)
 
-UPSTREAM_RUN="$BASE/build/docker/rocm/run.sh"
+if [ ! -d "$HERE/build" ]; then
+    echo "Cloning VoxCPM (docker-rocm)..." >&2
+    git clone -b docker-rocm https://github.com/varkir/VoxCPM.git "$HERE/build" || git clone https://github.com/varkir/VoxCPM.git "$HERE/build"
+fi
+
+UPSTREAM_RUN="$HERE/build/docker/rocm/run.sh"
 if [ ! -f "$UPSTREAM_RUN" ]; then
-    echo "Error: Direktori build upstream ($BASE/build) tidak ditemukan. Clone manual: git clone -b docker-rocm https://github.com/OpenBMB/VoxCPM.git $BASE/build" >&2
+    echo "Error: Direktori build upstream ($HERE/build) tidak valid." >&2
     exit 1
 fi
 
-export DATA_ROOT="${DATA_ROOT:-$BASE}"
+export DATA_ROOT="${DATA_ROOT:-$HERE}"
 export IMAGE="${IMAGE:-ghcr.io/varkir/voxcpm:rocm}"
 export NETWORK="${NETWORK-varkir}" IP="${IP-10.20.0.11}" PORT="${PORT:-4000}"
 export TEXT_NUMBER_LANG="${TEXT_NUMBER_LANG-id}"

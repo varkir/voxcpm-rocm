@@ -64,33 +64,30 @@ sudo usermod -aG video,render $USER
 
 ## 2. Siapkan folder
 
-Semua data (model, hasil suara, LoRA) disimpan di luar kontainer, jadi tidak hilang saat kontainer
-atau image dihapus. Panduan ini memakai `/mnt/varkir/Podman/voxcpm`; ganti kalau mau di tempat lain.
+Semua data (model, hasil suara, LoRA) disimpan di dalam repo ini, jadi tidak hilang saat kontainer
+atau image dihapus.
 
 ```bash
-sudo mkdir -p /mnt/varkir/Podman/voxcpm/{models,data,lora,output}
+mkdir -p models data lora output
 ```
+
+masing-masing folder:
+
+```
+voxcpm-rocm/
+├── README.md, run.sh, build.sh, longform.sh
+├── build/        ← kode VoxCPM + Containerfile (hanya kalau build sendiri)
+├── models/       ← model yang diunduh (±5 GB) + cache
+├── data/         ← audio referensi & data training
+├── lora/         ← hasil training LoRA
+└── output/       ← file suara hasil generate
+```
+
+Clone repo ini:
 
 ```bash
-sudo chown -R $USER:$USER /mnt/varkir/Podman/voxcpm
-```
-
-Isi masing-masing folder:
-
-```
-/mnt/varkir/Podman/voxcpm/
-├── voxcpm-rocm/   ← repo ini (README, run.sh, build.sh)
-├── build/         ← kode VoxCPM + Containerfile (hanya kalau build sendiri)
-├── models/        ← model yang diunduh (±5 GB) + cache
-├── data/          ← audio referensi & data training
-├── lora/          ← hasil training LoRA
-└── output/        ← file suara hasil generate
-```
-
-Clone repo ini (berisi `run.sh` dan `build.sh`):
-
-```bash
-git clone https://github.com/varkir/VoxCPM-ROCM.git /mnt/varkir/Podman/voxcpm/voxcpm-rocm
+git clone https://github.com/varkir/VoxCPM-ROCM.git voxcpm-rocm
+cd voxcpm-rocm
 ```
 
 ---
@@ -112,20 +109,20 @@ Selesai, lanjut ke [langkah 4](#4-unduh-model-opsional).
 1. Clone kode VoxCPM dengan Containerfile ROCm ke folder `build`:
 
    ```bash
-   git clone -b docker-rocm https://github.com/varkir/VoxCPM.git /mnt/varkir/Podman/voxcpm/build
+   git clone -b docker-rocm https://github.com/varkir/VoxCPM.git build
    ```
 
 2. Build image. Hasilnya bernama `ghcr.io/varkir/voxcpm:rocm` (sama seperti cara A).
    `PUSH=0` berarti tidak di-upload ke GitHub:
 
    ```bash
-   PUSH=0 /mnt/varkir/Podman/voxcpm/voxcpm-rocm/build.sh
+   PUSH=0 ./build.sh
    ```
 
    Atau tanpa script, langsung dengan podman:
 
    ```bash
-   cd /mnt/varkir/Podman/voxcpm/build && podman build -f docker/rocm/Containerfile -t ghcr.io/varkir/voxcpm:rocm .
+   cd build && podman build -f docker/rocm/Containerfile -t ghcr.io/varkir/voxcpm:rocm . && cd ..
    ```
 
 3. Cek image sudah ada:
@@ -145,7 +142,7 @@ Model diunduh otomatis saat pertama kali generate. Tapi lebih nyaman diunduh dul
 pertama tidak menunggu lama. Cukup **sekali**; semuanya tersimpan di folder `models`.
 
 ```bash
-podman run --rm -v /mnt/varkir/Podman/voxcpm/models:/app/models ghcr.io/varkir/voxcpm:rocm \
+podman run --rm -v ./models:/app/models ghcr.io/varkir/voxcpm:rocm \
   sh -c 'hf download openbmb/VoxCPM2 && hf download openai/whisper-large-v3-turbo && modelscope download --model iic/speech_zipenhancer_ans_multiloss_16k_base'
 ```
 
@@ -162,7 +159,7 @@ podman run --rm -v /mnt/varkir/Podman/voxcpm/models:/app/models ghcr.io/varkir/v
 ### Cara mudah
 
 ```bash
-/mnt/varkir/Podman/voxcpm/voxcpm-rocm/run.sh
+./run.sh
 ```
 
 Script ini mendeteksi GPU otomatis dan menjalankan perintah `podman run` di bawah.
@@ -187,10 +184,10 @@ podman run --rm -it \
   -e GRADIO_SERVER_PORT=7770 \
   -e TEXT_NUMBER_LANG=id \
   -e ASR_LANGUAGE=id \
-  -v /mnt/varkir/Podman/voxcpm/models:/app/models \
-  -v /mnt/varkir/Podman/voxcpm/data:/app/data \
-  -v /mnt/varkir/Podman/voxcpm/lora:/app/lora \
-  -v /mnt/varkir/Podman/voxcpm/output:/app/output \
+  -v ./models:/app/models \
+  -v ./data:/app/data \
+  -v ./lora:/app/lora \
+  -v ./output:/app/output \
   ghcr.io/varkir/voxcpm:rocm
 ```
 

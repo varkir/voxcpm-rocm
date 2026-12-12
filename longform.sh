@@ -12,7 +12,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-BASE="${BASE:-$(dirname "$HERE")}"
+BASE="${BASE:-$HERE}"
 CONTAINER="${CONTAINER:-voxcpm}"
 
 # host path -> path inside the container

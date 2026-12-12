@@ -13,10 +13,10 @@ beginners). Keep it in sync with any change you make here, in the same plain sty
 | `../build/docker/rocm/Containerfile` | the image recipe |
 | `../build/docker/rocm/launch.py` | entrypoint; runs upstream `app.py` **unchanged** and monkeypatches it |
 | `../build/docker/rocm/run.sh`, `build.sh` | generic scripts (upstream PR OpenBMB/VoxCPM#444); the wrappers here only set env vars and `exec` them |
-| `../models`, `../data`, `../lora`, `../output` | host volumes → `/app/models`, `/app/data`, `/app/lora`, `/app/output` |
+| `../build`, `../models`, `../data`, `../lora`, `../output` | host volumes → `/app/models`, `/app/data`, `/app/lora`, `/app/output` |
 
-The wrappers find everything relative to their own location (`BASE` = parent of this repo),
-so this repo must sit next to `build/`. Default base on the owner's server: `/mnt/varkir/Podman/voxcpm`.
+The wrappers find everything relative to their own location (`BASE` = this repo),
+so `build/` sits right inside this repo. Default base on the owner's server: `/mnt/varkir/Podman/voxcpm/voxcpm-rocm`.
 
 Image: **`ghcr.io/varkir/voxcpm:rocm`** (public; the only tag and version). The image's OCI source
 points to this repo, but on GitHub the package stays linked to `varkir/VoxCPM` (GHCR keeps the first
