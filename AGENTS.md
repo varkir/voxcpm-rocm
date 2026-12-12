@@ -84,7 +84,7 @@ Pushing a new `:rocm` leaves the previous version untagged. Delete it to keep a 
 ```bash
 PUSH=0 ./build.sh                      # build ghcr.io/varkir/voxcpm:rocm locally
 ./build.sh                             # build + push (needs: podman login ghcr.io)
-./run.sh                               # WebUI on :7770, network varkir, IP 10.20.0.11
+./run.sh                               # WebUI on :4000, network varkir, IP 10.20.0.11
 NETWORK= IP= PORT=8808 ./run.sh        # without the custom network
 ENGINE=echo ./run.sh                   # print the docker-style command without running (podman adds keep-groups)
 ./longform.sh buku.txt --dry-run        # long text: show the chunking
@@ -97,7 +97,7 @@ Smoke tests, in order of cost:
    `podman run --rm --device /dev/kfd --device /dev/dri --group-add keep-groups --security-opt label=disable --security-opt apparmor=unconfined -e HSA_OVERRIDE_GFX_VERSION=10.3.0 ghcr.io/varkir/voxcpm:rocm python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"`
 2. Startup check: the log shows `GPU: AMD Radeon RX 6700 XT (gfx1030)` and then `Running on local URL`.
 3. End-to-end through the WebUI API, from inside the running container:
-   `podman exec voxcpm python -c "from gradio_client import Client; print(Client('http://localhost:7770/').predict('Halo, ini tes.', '', None, api_name='/generate'))"`
+   `podman exec voxcpm python -c "from gradio_client import Client; print(Client('http://localhost:4000/').predict('Halo, ini tes.', '', None, api_name='/generate'))"`
    The `/generate` arguments are text, control_instruction and ref_wav. The first call takes 1–3 min; later calls a few seconds.
 
 A first-run log line `/opt/amdgpu/share/libdrm/amdgpu.ids: No such file` would be a regression

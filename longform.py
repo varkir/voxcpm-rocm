@@ -104,7 +104,7 @@ def main():
     ap.add_argument("--pause", type=float, default=0.7, help="seconds of silence between paragraphs")
     ap.add_argument("--gap", type=float, default=0.25, help="seconds between chunks of one paragraph")
     ap.add_argument("--format", choices=["wav", "mp3", "both"], default="both")
-    ap.add_argument("--url", default=f"http://localhost:{os.environ.get('PORT', '7770')}/")
+    ap.add_argument("--url", default=f"http://localhost:{os.environ.get('PORT', '4000')}/")
     ap.add_argument("--dry-run", action="store_true", help="only show how the text is split")
     args = ap.parse_args()
 
