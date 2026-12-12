@@ -11,13 +11,13 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 BASE="${BASE:-$(dirname "$HERE")}"          # folder induk: berisi build/ models/ data/ ...
 
-UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/varkir/VoxCPM.git}"
+UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/OpenBMB/VoxCPM.git}"
 UPSTREAM_BRANCH="${UPSTREAM_BRANCH:-docker-rocm}"
 
 UPSTREAM_RUN="$BASE/build/docker/rocm/run.sh"
 if [ ! -f "$UPSTREAM_RUN" ]; then
     echo "Info: Script run upstream tidak ditemukan, melakukan git clone..."
-    git clone -b "$UPSTREAM_BRANCH" "$UPSTREAM_REPO" "$BASE/build"
+    git clone -b "$UPSTREAM_BRANCH" "$UPSTREAM_REPO" "$BASE/build" || git clone "$UPSTREAM_REPO" "$BASE/build"
 fi
 
 export DATA_ROOT="${DATA_ROOT:-$BASE}"
