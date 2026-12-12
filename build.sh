@@ -13,7 +13,7 @@ BASE="${BASE:-$HERE}"                         # repo ini sendiri sekarang menjad
 
 if [ ! -d "$HERE/build" ]; then
     echo "Cloning VoxCPM (docker-rocm)..." >&2
-    git clone -b docker-rocm https://github.com/varkir/VoxCPM.git "$HERE/build" || git clone https://github.com/varkir/VoxCPM.git "$HERE/build"
+    git clone -b docker-rocm https://github.com/OpenBMB/VoxCPM.git "$HERE/build" || git clone https://github.com/OpenBMB/VoxCPM.git "$HERE/build"
 fi
 
 UPSTREAM_BUILD="$HERE/build/docker/rocm/build.sh"
