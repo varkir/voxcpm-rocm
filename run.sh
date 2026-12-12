@@ -12,15 +12,10 @@ HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 BASE="${BASE:-$(dirname "$HERE")}"          # folder induk: berisi build/ models/ data/ ...
 
 UPSTREAM_RUN="$BASE/build/docker/rocm/run.sh"
-python3 -c "
-import os, sys
-path = os.path.expandvars('$UPSTREAM_RUN')
-if not os.path.exists(path):
-    print(f'Error: Script run upstream tidak ditemukan di {path}', file=sys.stderr)
-    print('Silakan clone repo VoxCPM branch docker-rocm ke folder build terlebih dahulu:', file=sys.stderr)
-    print(f'  git clone -b docker-rocm https://github.com/varkir/VoxCPM.git \"$BASE/build\"', file=sys.stderr)
-    sys.exit(1)
-"
+if [ ! -f "$UPSTREAM_RUN" ]; then
+    echo "Info: Script run upstream tidak ditemukan, melakukan git clone..."
+    git clone -b docker-rocm https://github.com/varkir/VoxCPM.git "$BASE/build"
+fi
 
 export DATA_ROOT="${DATA_ROOT:-$BASE}"
 export IMAGE="${IMAGE:-ghcr.io/varkir/voxcpm:rocm}"

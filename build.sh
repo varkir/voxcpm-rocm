@@ -13,10 +13,8 @@ BASE="${BASE:-$(dirname "$HERE")}"          # folder induk: berisi build/ (repo 
 
 UPSTREAM_BUILD="$BASE/build/docker/rocm/build.sh"
 if [ ! -f "$UPSTREAM_BUILD" ]; then
-    echo "Error: Script build upstream tidak ditemukan di $UPSTREAM_BUILD" >&2
-    echo "Silakan clone repo VoxCPM branch docker-rocm ke folder build terlebih dahulu:" >&2
-    echo "  git clone -b docker-rocm https://github.com/varkir/VoxCPM.git \"$BASE/build\"" >&2
-    exit 1
+    echo "Info: Script build upstream tidak ditemukan, melakukan git clone..."
+    git clone -b docker-rocm https://github.com/varkir/VoxCPM.git "$BASE/build"
 fi
 
 export REGISTRY="${REGISTRY:-ghcr.io/varkir}"
