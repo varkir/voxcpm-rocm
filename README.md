@@ -1,6 +1,6 @@
 # VoxCPM-ROCM
 
-**Text-to-speech (TTS) VoxCPM2 di GPU AMD**, siap pakai dalam kontainer Podman,
+**Text-to-speech (TTS) VoxCPM2 di GPU AMD**, siap pakai dalam kontainer Podman (atau Docker),
 lengkap dengan WebUI seperti [demo resmi di Hugging Face](https://huggingface.co/spaces/openbmb/VoxCPM-Demo):
 ketik teks → jadi suara, desain suara dari deskripsi, kloning suara dari rekaman, dan training LoRA.
 
@@ -10,17 +10,17 @@ podman pull ghcr.io/varkir/voxcpm:rocm
 
 - Model: [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (2B parameter, audio 48 kHz, 30 bahasa
   termasuk **Bahasa Indonesia**, Inggris, Melayu, Jepang, dan lainnya)
-- Diuji di: **AMD Radeon RX 6700 XT (12 GB)**, Debian 13, Podman 5.4 rootless
+- Diuji & dioptimalkan untuk: **AMD Radeon RX 6700 XT (12 GB, gfx1031)**, Linux + Podman rootless (`float16`, `MIOPEN_FIND_MODE=FAST`, `VOXCPM_OPTIMIZE=0`)
 - Kecepatan: ±1,6 detik kerja untuk 1 detik suara (setelah pemanasan), VRAM ±6 GB
 - Sumber Containerfile: branch [`docker-rocm`](https://github.com/varkir/VoxCPM/tree/docker-rocm/docker/rocm)
-  di fork `varkir/VoxCPM` (diajukan ke upstream lewat [OpenBMB/VoxCPM#444](https://github.com/OpenBMB/VoxCPM/pull/444))
+  di fork `varkir/VoxCPM` (diajukan ke upstream [`OpenBMB/VoxCPM`](https://github.com/OpenBMB/VoxCPM) lewat [PR #444](https://github.com/OpenBMB/VoxCPM/pull/444))
 
 ---
 
 ## Daftar isi
 
 1. [Yang dibutuhkan](#1-yang-dibutuhkan)
-2. [Siapkan folder](#2-siapkan-folder)
+2. [Siapkan folder & clone repo](#2-siapkan-folder--clone-repo)
 3. [Ambil image](#3-ambil-image) — pull (cepat) atau build sendiri
 4. [Unduh model (opsional)](#4-unduh-model-opsional)
 5. [Jalankan](#5-jalankan) — cara mudah atau `podman run` manual
@@ -40,7 +40,7 @@ podman pull ghcr.io/varkir/voxcpm:rocm
 |---|---|
 | GPU | AMD Radeon RDNA2/RDNA3 dengan VRAM ≥ 8 GB (RX 6700 XT, 6800, 7800 XT, …) |
 | OS | Linux dengan driver `amdgpu` (bawaan kernel). **ROCm tidak perlu dipasang di host** |
-| Podman | versi 4 atau lebih baru (`podman --version`) |
+| Podman | versi 4 atau lebih baru (`podman --version`), atau Docker |
 | Disk | ±25 GB kosong: image 18 GB + model 5 GB |
 | RAM | 16 GB |
 
@@ -62,32 +62,28 @@ sudo usermod -aG video,render $USER
 
 ---
 
-## 2. Siapkan folder
+## 2. Siapkan folder & clone repo
 
-Semua data (model, hasil suara, LoRA) disimpan di dalam repo ini, jadi tidak hilang saat kontainer
-atau image dihapus.
+Clone repo ini (semua folder kerja `models/`, `data/`, `data/voices/`, `lora/`, dan `output/` sudah tersedia otomatis di root repo, serta tetap dibuat otomatis oleh `run.sh` dan `build.sh`):
 
 ```bash
-mkdir -p models data lora output
+git clone https://github.com/varkir/voxcpm-rocm.git
+cd voxcpm-rocm
+chmod +x build.sh run.sh longform.sh
 ```
 
-masing-masing folder:
+Struktur folder di root repo:
 
 ```
 voxcpm-rocm/
-├── README.md, run.sh, build.sh, longform.sh
-├── build/        ← kode VoxCPM + Containerfile (hanya kalau build sendiri)
-├── models/       ← model yang diunduh (±5 GB) + cache
-├── data/         ← audio referensi & data training
-├── lora/         ← hasil training LoRA
-└── output/       ← file suara hasil generate
-```
-
-Clone repo ini:
-
-```bash
-git clone https://github.com/varkir/VoxCPM-ROCM.git voxcpm-rocm
-cd voxcpm-rocm
+├── README.md, AGENTS.md, LICENSE, .gitignore
+├── run.sh, build.sh, longform.sh, longform.py
+├── build/          ← otomatis di-clone saat ./build.sh atau ./run.sh pertama kali
+├── models/         ← model yang diunduh (±5 GB) + cache MIOpen
+├── data/           ← audio referensi & data training
+│   └── voices/     ← preset suara siap pakai untuk WebUI
+├── lora/           ← hasil training LoRA
+└── output/         ← file suara hasil generate
 ```
 
 ---
@@ -106,40 +102,30 @@ Selesai, lanjut ke [langkah 4](#4-unduh-model-opsional).
 
 ### Cara B — build sendiri (±20–30 menit)
 
-1. Clone kode VoxCPM dengan Containerfile ROCm ke folder `build`:
+Cukup jalankan:
 
-   ```bash
-   git clone -b docker-rocm https://github.com/varkir/VoxCPM.git build
-   ```
+```bash
+./build.sh
+```
 
-2. Build image. Hasilnya bernama `ghcr.io/varkir/voxcpm:rocm` (sama seperti cara A).
-   `PUSH=0` berarti tidak di-upload ke GitHub:
+Script ini otomatis meng-clone kode VoxCPM + Containerfile ROCm ke folder `build/` (jika belum ada) dan membangun image lokal `ghcr.io/varkir/voxcpm:rocm` (`PUSH=0` secara bawaan, aman untuk semua PC).
 
-   ```bash
-   PUSH=0 ./build.sh
-   ```
+Cek image sudah ada:
 
-   Atau tanpa script, langsung dengan podman:
+```bash
+podman images ghcr.io/varkir/voxcpm
+```
 
-   ```bash
-   cd build && podman build -f docker/rocm/Containerfile -t ghcr.io/varkir/voxcpm:rocm . && cd ..
-   ```
-
-3. Cek image sudah ada:
-
-   ```bash
-   podman images ghcr.io/varkir/voxcpm
-   ```
-
-> Pemilik repo: `./build.sh` tanpa `PUSH=0` sekaligus meng-upload ke `ghcr.io/varkir/voxcpm:rocm`.
-> Login sekali dulu dengan `podman login ghcr.io` (token GitHub dengan izin `write:packages`).
+> Untuk memperbarui source `build/` sebelum build ulang: `UPDATE_BUILD=1 ./build.sh`.
+> Pemilik repo: `PUSH=1 ./build.sh` sekaligus meng-upload ke `ghcr.io/varkir/voxcpm:rocm`
+> (login sekali dulu dengan `podman login ghcr.io` memakai token GitHub berizin `write:packages`).
 
 ---
 
 ## 4. Unduh model (opsional)
 
 Model diunduh otomatis saat pertama kali generate. Tapi lebih nyaman diunduh dulu, supaya generate
-pertama tidak menunggu lama. Cukup **sekali**; semuanya tersimpan di folder `models`.
+pertama tidak menunggu lama. Cukup **sekali**; semuanya tersimpan di folder `models/`.
 
 ```bash
 podman run --rm -v ./models:/app/models ghcr.io/varkir/voxcpm:rocm \
@@ -162,7 +148,13 @@ podman run --rm -v ./models:/app/models ghcr.io/varkir/voxcpm:rocm \
 ./run.sh
 ```
 
-Script ini mendeteksi GPU otomatis dan menjalankan perintah `podman run` di bawah.
+Script ini otomatis:
+- meng-clone `build/` jika belum ada,
+- membuat folder `models/`, `data/voices/`, `lora/`, `output/` jika belum ada,
+- mendeteksi GPU AMD (termasuk **RX 6700 XT / gfx1031** → otomatis mengatur `HSA_OVERRIDE_GFX_VERSION=10.3.0`),
+- menerapkan setelan optimal RDNA2 (`VOXCPM_DTYPE=float16`, `VOXCPM_OPTIMIZE=0`, `MIOPEN_FIND_MODE=FAST`, `AUTO_SPLIT_WORDS=150`),
+- menjalankan WebUI di port `7770`.
+
 Tekan `Ctrl+C` untuk berhenti.
 
 ### Cara manual (`podman run` lengkap)
@@ -170,8 +162,6 @@ Tekan `Ctrl+C` untuk berhenti.
 ```bash
 podman run --rm -it \
   --name voxcpm \
-  --network varkir \
-  --ip 10.20.0.11 \
   -p 7770:7770 \
   --shm-size 4g \
   --device /dev/kfd \
@@ -180,6 +170,9 @@ podman run --rm -it \
   --security-opt label=disable \
   --security-opt apparmor=unconfined \
   -e HSA_OVERRIDE_GFX_VERSION=10.3.0 \
+  -e VOXCPM_DTYPE=float16 \
+  -e VOXCPM_OPTIMIZE=0 \
+  -e MIOPEN_FIND_MODE=FAST \
   -e PORT=7770 \
   -e GRADIO_SERVER_PORT=7770 \
   -e TEXT_NUMBER_LANG=id \
@@ -197,7 +190,6 @@ Arti tiap baris:
 |---|---|
 | `--rm -it` | hapus kontainer saat berhenti; tampilkan log di terminal, `Ctrl+C` untuk berhenti |
 | `--name voxcpm` | nama kontainer, untuk `podman logs voxcpm` / `podman stop voxcpm` |
-| `--network varkir --ip 10.20.0.11` | **opsional.** Network & IP tetap milik server ini. Hapus dua baris ini kalau tidak punya network `varkir` |
 | `-p 7770:7770` | buka WebUI di port 7770 host |
 | `--shm-size 4g` | memori bersama untuk PyTorch |
 | `--device /dev/kfd --device /dev/dri` | **teruskan GPU AMD ke kontainer** |
@@ -205,7 +197,9 @@ Arti tiap baris:
 | `--security-opt label=disable` | matikan label SELinux (aman diabaikan di Debian/Ubuntu) |
 | `--security-opt apparmor=unconfined` | AppArmor (Debian/Ubuntu) bisa memblokir akses ke `/dev/kfd` |
 | `-e HSA_OVERRIDE_GFX_VERSION=10.3.0` | **wajib untuk RX 6700/6750 XT (gfx1031)** dan RDNA2 lain selain RX 6800/6900. RX 7700/7800 XT: `11.0.0`. RX 6800/6900/7900: hapus baris ini |
-| `-e PORT=7770 -e GRADIO_SERVER_PORT=7770` | WebUI mendengarkan di port 7770 (bawaan 8808) |
+| `-e VOXCPM_DTYPE=float16` | fp16 jauh lebih cepat di RDNA2 (RX 6700 XT) dibanding bf16 |
+| `-e VOXCPM_OPTIMIZE=0` | matikan `torch.compile` agar tidak crash di gfx1031 |
+| `-e PORT=7770 -e GRADIO_SERVER_PORT=7770` | WebUI mendengarkan di port 7770 |
 | `-e TEXT_NUMBER_LANG=id` | angka dibaca dalam Bahasa Indonesia: `2026` → "dua ribu dua puluh enam" |
 | `-e ASR_LANGUAGE=id` | Whisper menganggap audio referensi berbahasa Indonesia |
 | `-v …:/app/…` | sambungkan 4 folder dari langkah 2 ke dalam kontainer |
@@ -214,12 +208,8 @@ Arti tiap baris:
 **Jangan** tambahkan `--userns=keep-id`. Di Podman rootless, root di dalam kontainer sudah sama dengan
 user-mu di host (file hasil tetap milikmu), dan `keep-id` membuat Podman menyalin ulang image 18 GB.
 
-Tanpa network khusus (paling sederhana), cukup hapus baris `--network` dan `--ip`.
-Kalau ingin membuat network `varkir` seperti di server ini:
-
-```bash
-podman network create --subnet 10.20.0.0/24 varkir
-```
+> **Opsional (custom network):** Jika ingin memakai network dan IP statis Podman sendiri, jalankan:
+> `NETWORK=nama_network IP=10.x.x.x ./run.sh`
 
 Log yang menandakan sudah siap:
 
@@ -232,7 +222,7 @@ Log yang menandakan sudah siap:
 
 ## 6. Memakai WebUI
 
-Buka di browser: **`http://<ip-server>:7770`** (dari server itu sendiri: `http://localhost:7770`).
+Buka di browser: **`http://localhost:7770`** (atau `http://<ip-server>:7770` dari perangkat lain di jaringan yang sama).
 
 > Generate **pertama** butuh 1–3 menit (memuat model + menyetel kernel GPU). Berikutnya hanya
 > beberapa detik.
@@ -271,7 +261,7 @@ file itu untuk memperbaiki kalau ada kata yang salah. Preset baru muncul setelah
 - Tulis singkatan dalam bentuk ucapannya (`dll.` → "dan lain-lain").
 - Untuk suara narator tetap, latih LoRA dengan 10–30 menit rekaman bersih ([langkah 9](#9-training-lora)).
 - Bahasa lain (Inggris, Melayu, Jepang, …) tetap bisa dipakai. Untuk teks Inggris, kosongkan
-  `TEXT_NUMBER_LANG` dan `ASR_LANGUAGE` supaya angka dan transkrip tidak dipaksa Bahasa Indonesia.
+  `TEXT_NUMBER_LANG` dan `ASR_LANGUAGE` (`TEXT_NUMBER_LANG= ASR_LANGUAGE= ./run.sh`).
 
 ---
 
@@ -306,13 +296,13 @@ Script ini:
 Script ini memakai WebUI yang sedang berjalan, jadi **jalankan WebUI dulu** ([langkah 5](#5-jalankan)).
 Selama script bekerja, WebUI tetap bisa dibuka, tapi generate dari browser akan menunggu giliran.
 
-**a. Siapkan teks.** Simpan sebagai file `.txt` (UTF-8) di folder `data`, misalnya
-`/mnt/varkir/Podman/voxcpm/data/buku.txt`. Pisahkan paragraf dengan **baris kosong**.
+**a. Siapkan teks.** Simpan sebagai file `.txt` (UTF-8) di folder `data/`, misalnya
+`data/buku.txt`. Pisahkan paragraf dengan **baris kosong**.
 
 **b. Cek pemotongan teks** (tanpa generate, beberapa detik saja):
 
 ```bash
-/mnt/varkir/Podman/voxcpm/voxcpm-rocm/longform.sh buku.txt --dry-run
+./longform.sh buku.txt --dry-run
 ```
 
 **c. Pilih suara**, salah satu:
@@ -321,19 +311,19 @@ Selama script bekerja, WebUI tetap bisa dibuka, tapi generate dari browser akan 
   dipakai sebagai referensi untuk semua potongan berikutnya, supaya suaranya tidak berubah-ubah:
 
   ```bash
-  /mnt/varkir/Podman/voxcpm/voxcpm-rocm/longform.sh buku.txt --voice "Laki-laki dewasa, suara hangat dan tenang, seperti pendongeng"
+  ./longform.sh buku.txt --voice "Laki-laki dewasa, suara hangat dan tenang, seperti pendongeng"
   ```
 
-- Dari rekaman suara (kloning). Taruh rekaman 5–15 detik di folder `data`:
+- Dari rekaman suara (kloning). Taruh rekaman 5–15 detik di folder `data/`:
 
   ```bash
-  /mnt/varkir/Podman/voxcpm/voxcpm-rocm/longform.sh buku.txt --ref narator.wav
+  ./longform.sh buku.txt --ref narator.wav
   ```
 
 - Paling natural (Ultimate Cloning): rekaman + transkrip persis isinya:
 
   ```bash
-  /mnt/varkir/Podman/voxcpm/voxcpm-rocm/longform.sh buku.txt --ref narator.wav --prompt-text "Selamat datang di cerita malam ini."
+  ./longform.sh buku.txt --ref narator.wav --prompt-text "Selamat datang di cerita malam ini."
   ```
 
 Hasil: `output/buku.wav` dan `output/buku.mp3`. Potongan tersimpan di `output/buku_parts/`;
@@ -361,6 +351,8 @@ Opsi lain (`--help` untuk semua):
 
 Kalau ingin ganti suara atau seed untuk teks yang sama, pakai `--out` dengan nama lain (atau hapus folder
 `_parts` lama). Script menolak mencampur potongan dari setelan berbeda.
+
+---
 
 ## 8. Menjalankan di background & otomatis saat boot
 
@@ -392,15 +384,15 @@ systemctl --user enable podman-restart.service
 
 ## 9. Training LoRA
 
-Jalankan UI training (port sama, 7770) dengan menambahkan perintah setelah nama image:
+Jalankan UI training (port sama, 7770) dengan menambahkan perintah setelah `./run.sh`:
 
 ```bash
-/mnt/varkir/Podman/voxcpm/voxcpm-rocm/run.sh python lora_ft_webui.py
+./run.sh python lora_ft_webui.py
 ```
 
 Atau di perintah manual: tambahkan `python lora_ft_webui.py` setelah `ghcr.io/varkir/voxcpm:rocm`.
 
-Data training ditaruh di folder `data`, format JSONL per baris, path memakai lokasi di dalam kontainer:
+Data training ditaruh di folder `data/`, format JSONL per baris, path memakai lokasi di dalam kontainer:
 
 ```json
 {"audio_path": "/app/data/audio/narator_001.wav", "text": "Selamat pagi, ini rekaman pertama.", "speaker": "narator"}
@@ -419,16 +411,16 @@ podman pull ghcr.io/varkir/voxcpm:rocm
 ```
 
 **Image terhapus?** Cukup pull lagi (cara A) atau build lagi (cara B). Model tidak perlu diunduh
-ulang karena ada di folder `models`.
+ulang karena ada di folder `models/`.
 
 **Backup image ke file** (pulih tanpa internet):
 
 ```bash
-podman save ghcr.io/varkir/voxcpm:rocm | zstd -T0 -3 -o /mnt/varkir/BAK/voxcpm-rocm.tar.zst
+podman save ghcr.io/varkir/voxcpm:rocm | zstd -T0 -3 -o ~/voxcpm-rocm.tar.zst
 ```
 
 ```bash
-zstd -dc /mnt/varkir/BAK/voxcpm-rocm.tar.zst | podman load
+zstd -dc ~/voxcpm-rocm.tar.zst | podman load
 ```
 
 ---
@@ -437,22 +429,22 @@ zstd -dc /mnt/varkir/BAK/voxcpm-rocm.tar.zst | podman load
 
 Tambahkan dengan `-e NAMA=nilai` di `podman run`, atau di depan `run.sh` (`PORT=8808 ./run.sh`).
 
-| Variabel | Bawaan image | Keterangan |
+| Variabel | Bawaan `run.sh` | Keterangan |
 |---|---|---|
-| `PORT` | `8808` | port WebUI (`run.sh` server ini: 7770) |
+| `PORT` | `7770` | port WebUI (bawaan image: `8808`) |
 | `VOXCPM_MODEL` | `openbmb/VoxCPM2` | model, atau path lokal di `/app/models/...` |
 | `VOXCPM_DTYPE` | `float16` | RDNA2 tidak punya jalur bf16 cepat; fp16 2,7× lebih cepat. Kosong = bf16 bawaan model |
 | `VOXCPM_OPTIMIZE` | `0` | `torch.compile`; **biarkan 0**, di gfx1031 menyebabkan GPU crash |
 | `ASR_BACKEND` | `whisper` | `sensevoice` = bawaan upstream (hanya zh/en/ja/ko/yue) |
 | `ASR_MODEL` | `openai/whisper-large-v3-turbo` | model Whisper |
-| `ASR_LANGUAGE` | kosong (deteksi otomatis) | `id` = paksa Bahasa Indonesia |
+| `ASR_LANGUAGE` | `id` | kosong = deteksi otomatis; `id` = paksa Bahasa Indonesia |
 | `ASR_DEVICE` | GPU | `cpu` kalau VRAM sempit |
-| `TEXT_NUMBER_LANG` | kosong (mati) | `id` = angka → kata Bahasa Indonesia |
-| `HSA_OVERRIDE_GFX_VERSION` | — | lihat tabel di langkah 5; `run.sh` mengisinya otomatis |
-| `DIT_STEPS` | `10` | nilai awal slider *LocDiT flow-matching steps* di WebUI, juga bawaan `--steps` di `longform.sh`. Lebih kecil = lebih cepat tapi suara sedikit lebih kasar. Contoh `-e DIT_STEPS=5` |
+| `TEXT_NUMBER_LANG` | `id` | kosong = mati; `id` = angka → kata Bahasa Indonesia |
+| `HSA_OVERRIDE_GFX_VERSION` | auto (`10.3.0` untuk RX 6700 XT) | diisi otomatis oleh `run.sh` jika terdeteksi gfx1031/gfx1101 |
+| `DIT_STEPS` | `10` | nilai awal slider *LocDiT flow-matching steps* di WebUI, juga bawaan `--steps` di `longform.sh`. Lebih kecil = lebih cepat tapi suara sedikit lebih kasar |
 | `VOICES_DIR` | `/app/data/voices` | folder voice preset untuk dropdown di WebUI |
 | `AUTO_SPLIT_WORDS` | `150` | teks lebih panjang dari ini dipotong otomatis di WebUI. `0` = matikan (teks > ±1.400 kata akan error) |
-| `MIOPEN_FIND_MODE` | `FAST` | sudah bawaan image. Jangan diubah: mode lain membuat GPU "menguji" ulang kernel untuk setiap panjang teks baru, sehingga generate 4–5× lebih lambat |
+| `MIOPEN_FIND_MODE` | `FAST` | jangan diubah: mode lain membuat GPU menguji ulang kernel untuk setiap panjang teks baru, sehingga generate 4–5× lebih lambat |
 | `HF_TOKEN` | — | token Hugging Face, hanya untuk model privat |
 
 ---
@@ -462,11 +454,11 @@ Tambahkan dengan `-e NAMA=nilai` di `podman run`, atau di depan `run.sh` (`PORT=
 | Gejala | Penyebab & solusi |
 |---|---|
 | `HIP error: invalid device function` / log `can't run the bundled ROCm kernels` | `HSA_OVERRIDE_GFX_VERSION` belum diisi. RX 6700 XT: `-e HSA_OVERRIDE_GFX_VERSION=10.3.0` |
-| `HIP out of memory` padahal VRAM 12 GB | program lain memakai VRAM (mis. Ollama). Cek: `cat /sys/class/drm/card*/device/mem_info_vram_used`. Bebaskan: `podman exec ollama ollama stop <model>` |
+| `HIP out of memory` padahal VRAM 12 GB | program lain memakai VRAM (mis. Ollama). Cek: `cat /sys/class/drm/card*/device/mem_info_vram_used`. Bebaskan atau stop model lain |
 | `No ROCm GPU visible … running on CPU` | `/dev/kfd` tidak diteruskan atau user tidak di grup `render`. Cek langkah 1 dan `--group-add keep-groups` |
 | `Permission denied` di `/app/...` | jangan pakai `--userns=keep-id` atau `--user`; semua yang ditulis ada di folder volume |
 | Generate pertama sangat lama | normal: memuat model + unduh denoiser + menyetel kernel. Unduh model dulu (langkah 4) |
-| `HIP out of memory … Tried to allocate …` saat render panjang | image terbaru membagi potongan yang kena OOM lalu mencoba lagi, jadi render tidak gagal total (tapi lebih lambat). Supaya jarang terjadi: `-e AUTO_SPLIT_WORDS=80`, tutup model Ollama, dan restart kontainer setelah error (VRAM sisa error tetap tertahan). Kalau masih kurang: `-e ASR_DEVICE=cpu` |
+| `HIP out of memory … Tried to allocate …` saat render panjang | image terbaru membagi potongan yang kena OOM lalu mencoba lagi, jadi render tidak gagal total (tapi lebih lambat). Supaya jarang terjadi: `AUTO_SPLIT_WORDS=80 ./run.sh`, tutup model LLM lain, dan restart kontainer setelah error. Kalau masih kurang: `ASR_DEVICE=cpu ./run.sh` |
 | Angka dibaca dalam bahasa Inggris | matikan *Text Normalization* di UI, pastikan `TEXT_NUMBER_LANG=id` |
 | Start kontainer pertama lama sekali | ada `--userns=keep-id`; hapus |
 | Port sudah dipakai / nama `voxcpm` sudah ada | kontainer lama masih jalan: `podman stop voxcpm` |

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Ubah file teks panjang jadi satu file audio, memakai WebUI VoxCPM yang sedang jalan.
 #
-#   ./longform.sh /mnt/varkir/Podman/voxcpm/data/buku.txt
+# Contoh:
+#   ./longform.sh data/buku.txt
 #   ./longform.sh buku.txt --voice "Laki-laki dewasa, suara hangat, seperti pendongeng"
 #   ./longform.sh buku.txt --ref data/narator.wav --prompt-text "Isi persis rekaman narator."
-#   ./longform.sh buku.txt --dry-run        # lihat cara teks dipotong, tanpa generate
+#   ./longform.sh buku.txt --dry-run   # lihat cara teks dipotong, tanpa generate
 #
 # Path file (teks dan --ref) boleh path host di dalam folder data/ atau output/,
 # atau nama file saja (dicari di data/). Hasil: output/<nama>.wav dan .mp3.
@@ -14,6 +15,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 BASE="${BASE:-$HERE}"
 CONTAINER="${CONTAINER:-voxcpm}"
+
+if [ -z "${ENGINE:-}" ]; then
+  if command -v podman >/dev/null 2>&1; then
+    ENGINE="podman"
+  elif command -v docker >/dev/null 2>&1; then
+    ENGINE="docker"
+  else
+    echo "Error: podman atau docker tidak ditemukan di PATH." >&2
+    exit 1
+  fi
+fi
 
 # host path -> path inside the container
 to_container() {
@@ -29,13 +41,13 @@ to_container() {
   esac
 }
 
-if ! podman container exists "$CONTAINER" || [ "$(podman inspect -f '{{.State.Running}}' "$CONTAINER")" != true ]; then
+if [ "$($ENGINE inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || echo false)" != "true" ]; then
   echo "Kontainer '$CONTAINER' tidak berjalan. Jalankan dulu WebUI: $HERE/run.sh" >&2
   exit 1
 fi
 
 args=()
-expect_path=1   # first positional argument is the text file
+expect_path=1 # first positional argument is the text file
 for a in "$@"; do
   if [ "$expect_path" = 1 ] && [[ "$a" != -* ]]; then
     args+=("$(to_container "$a")"); expect_path=0
@@ -48,4 +60,4 @@ for a in "$@"; do
 done
 
 # -i streams this script into the container's python (no -t: stdin is the file)
-exec podman exec -i -e PYTHONUNBUFFERED=1 "$CONTAINER" python - "${args[@]}" < "$HERE/longform.py"
+exec "$ENGINE" exec -i -e PYTHONUNBUFFERED=1 "$CONTAINER" python - "${args[@]}" < "$HERE/longform.py"

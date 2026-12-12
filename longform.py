@@ -6,14 +6,14 @@ loaded only once (a second copy would not fit next to it in 12 GB VRAM).
 Use it through longform.sh on the host; see README.md section "Teks panjang".
 
 Steps:
-  1. Split the text into chunks: paragraphs (blank-line separated), short ones
-     merged up to --max-words, long ones split at sentence ends.
-  2. Generate each chunk with the same seed and the same voice:
-       --ref given  -> every chunk is cloned from that reference recording
-       no --ref     -> chunk 1 is made from --voice (voice design), then
-                       chunk 1's audio becomes the reference for the rest
-  3. Save every chunk as it finishes (re-running resumes where it stopped).
-  4. Join the chunks with a pause between paragraphs -> WAV and/or MP3.
+ 1. Split the text into chunks: paragraphs (blank-line separated), short ones
+    merged up to --max-words, long ones split at sentence ends.
+ 2. Generate each chunk with the same seed and the same voice:
+    --ref given -> every chunk is cloned from that reference recording
+    no --ref  -> chunk 1 is made from --voice (voice design), then
+                 chunk 1's audio becomes the reference for the rest
+ 3. Save every chunk as it finishes (re-running resumes where it stopped).
+ 4. Join the chunks with a pause between paragraphs -> WAV and/or MP3.
 """
 
 import argparse
@@ -100,15 +100,17 @@ def main():
     ap.add_argument("--steps", type=int, default=int(os.environ.get("DIT_STEPS") or 10),
                     help="diffusion steps (default: the container's DIT_STEPS, else 10; more = slower, slightly better)")
     ap.add_argument("--denoise", action="store_true", help="denoise the reference recording first")
+    ap.add_argument("--normalize", action="store_true", help="enable upstream zh/en text normalization")
     ap.add_argument("--max-words", type=int, default=150, help="max words per chunk")
     ap.add_argument("--pause", type=float, default=0.7, help="seconds of silence between paragraphs")
     ap.add_argument("--gap", type=float, default=0.25, help="seconds between chunks of one paragraph")
     ap.add_argument("--format", choices=["wav", "mp3", "both"], default="both")
-    ap.add_argument("--url", default=f"http://localhost:{os.environ.get('PORT', '4000')}/")
+    ap.add_argument("--url", default=f"http://localhost:{os.environ.get('PORT', '7770')}/")
     ap.add_argument("--dry-run", action="store_true", help="only show how the text is split")
     args = ap.parse_args()
 
-    raw = open(args.input, encoding="utf-8").read()
+    with open(args.input, encoding="utf-8") as f:
+        raw = f.read()
     chunks = make_chunks(raw, args.max_words)
     words = sum(len(c["text"].split()) for c in chunks)
     name = args.out or os.path.splitext(os.path.basename(args.input))[0]
@@ -125,11 +127,14 @@ def main():
     os.makedirs(parts_dir, exist_ok=True)
     # Settings that change the voice: if they differ from a previous run,
     # don't mix old and new chunks.
-    settings = {k: getattr(args, k) for k in ("ref", "prompt_text", "voice", "seed", "cfg", "steps", "denoise")}
+    settings = {k: getattr(args, k) for k in ("ref", "prompt_text", "voice", "seed", "cfg", "steps", "denoise", "normalize")}
     sfile = os.path.join(parts_dir, "settings.json")
-    if os.path.exists(sfile) and json.load(open(sfile)) != settings:
-        sys.exit(f"{parts_dir} was made with other settings. Delete that folder or use another --out.")
-    json.dump(settings, open(sfile, "w"), indent=1)
+    if os.path.exists(sfile):
+        with open(sfile, encoding="utf-8") as f:
+            if json.load(f) != settings:
+                sys.exit(f"{parts_dir} was made with other settings. Delete that folder or use another --out.")
+    with open(sfile, "w", encoding="utf-8") as f:
+        json.dump(settings, f, indent=1)
 
     client = Client(args.url, verbose=False)
     ref = args.ref
@@ -156,7 +161,7 @@ def main():
                         use_prompt,
                         args.prompt_text or "",
                         args.cfg,
-                        False,  # do_normalize: off for Indonesian, numbers come from TEXT_NUMBER_LANG
+                        args.normalize,
                         args.denoise,
                         args.steps,
                         args.seed,
@@ -208,9 +213,9 @@ def main():
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav_out,
                         "-codec:a", "libmp3lame", "-q:a", "2", mp3_out], check=True)
         outs.append(mp3_out)
-        if args.format == "mp3":
-            os.remove(wav_out)
-            outs.remove(wav_out)
+    if args.format == "mp3":
+        os.remove(wav_out)
+        outs.remove(wav_out)
     print(f"\nSelesai: {fmt_time(len(audio) / sr)} audio, {fmt_time(time.time() - t_start)} kerja")
     for o in outs:
         print(f"  {o}")

@@ -1,2 +1,42 @@
+# Upstream VoxCPM + docker/rocm clone (auto-downloaded by build.sh / run.sh)
 build/
+
+# Downloaded models, HuggingFace/ModelScope caches, and MIOpen find-db
+models/*
+!models/.gitkeep
+
+# User reference audio, voice presets, and training datasets
+data/*
+!data/.gitkeep
+!data/voices/
+data/voices/*
+!data/voices/.gitkeep
+
+# LoRA training checkpoints & outputs
+lora/*
+!lora/.gitkeep
+
+# Generated audio outputs and longform chunk caches
+output/*
+!output/.gitkeep
+
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# OS, editor, and temporary files
 .DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+*.log
+*.tmp
+*.bak
+.vscode/
+.idea/

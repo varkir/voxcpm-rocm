@@ -8,19 +8,19 @@ beginners). Keep it in sync with any change you make here, in the same plain sty
 
 | Path | What |
 |---|---|
-| `voxcpm-rocm/` (this repo) | `README.md`, `AGENTS.md`, `run.sh`, `build.sh` (machine-specific wrappers), `longform.sh` + `longform.py` (long text → one audio file) |
-| `../build/` | clone of `github.com/varkir/VoxCPM`, branch **`docker-rocm`**: upstream VoxCPM + `docker/rocm/` |
-| `../build/docker/rocm/Containerfile` | the image recipe |
-| `../build/docker/rocm/launch.py` | entrypoint; runs upstream `app.py` **unchanged** and monkeypatches it |
-| `../build/docker/rocm/run.sh`, `build.sh` | generic scripts (upstream PR OpenBMB/VoxCPM#444); the wrappers here only set env vars and `exec` them |
-| `../build`, `../models`, `../data`, `../lora`, `../output` | host volumes → `/app/models`, `/app/data`, `/app/lora`, `/app/output` |
+| `voxcpm-rocm/` (this repo) | `README.md`, `AGENTS.md`, `.gitignore`, `run.sh`, `build.sh` (universal wrappers), `longform.sh` + `longform.py` (long text → one audio file) |
+| `build/` | auto-cloned from `github.com/varkir/VoxCPM`, branch **`docker-rocm`**: upstream VoxCPM + `docker/rocm/` (gitignored) |
+| `build/docker/rocm/Containerfile` | the image recipe |
+| `build/docker/rocm/launch.py` | entrypoint; runs upstream `app.py` **unchanged** and monkeypatches it |
+| `build/docker/rocm/run.sh`, `build.sh` | generic scripts (upstream PR OpenBMB/VoxCPM#444); the wrappers here set universal defaults and `exec` them |
+| `models/`, `data/`, `data/voices/`, `lora/`, `output/` | host volumes → `/app/models`, `/app/data`, `/app/lora`, `/app/output` (tracked via `.gitkeep`, contents gitignored) |
 
-The wrappers find everything relative to their own location (`BASE` = this repo),
-so `build/` sits right inside this repo. Default base on the owner's server: `/mnt/varkir/Podman/voxcpm/voxcpm-rocm`.
+All wrappers resolve paths relative to their own location (`BASE` = repo root), so the repo works
+out of the box in any directory on any Linux machine.
 
 Image: **`ghcr.io/varkir/voxcpm:rocm`** (public; the only tag and version). The image's OCI source
-points to this repo, but on GitHub the package stays linked to `varkir/VoxCPM` (GHCR keeps the first
-repository a package was linked to; changing it means deleting and re-creating the package).
+points to `https://github.com/varkir/voxcpm-rocm`, but on GitHub the package stays linked to `varkir/VoxCPM`
+(GHCR keeps the first repository a package was linked to; changing it means deleting and re-creating the package).
 Pushing a new `:rocm` leaves the previous version untagged. Delete it to keep a single version:
 `gh api /user/packages/container/voxcpm/versions` → `gh api -X DELETE .../versions/<id>` (needs `delete:packages`).
 
@@ -50,9 +50,10 @@ Pushing a new `:rocm` leaves the previous version untagged. Delete it to keep a 
 - **ASR:** Whisper (`openai/whisper-large-v3-turbo`) replaces SenseVoice, which can't do Indonesian.
 - **Indonesian numbers:** upstream normalizer is zh/en only. `TEXT_NUMBER_LANG=id` expands digits
   with `num2words` in `launch.py:expand_numbers` (handles `Rp`, `%`, `HH.MM`, `1.000.000`, `3,5`).
-- **MIOpen find mode:** `MIOPEN_FIND_MODE=FAST` is baked into the image (Containerfile ENV). In the default mode MIOpen benchmarks
-  convolution kernels for every new input shape, i.e. every new text/audio length, which made
-  long-form chunks run at RTF 4–11 instead of about 2.3. The find-db lives in `models/.cache/miopen`.
+- **MIOpen find mode:** `MIOPEN_FIND_MODE=FAST` is baked into the image and exported by `run.sh`.
+  In the default mode MIOpen benchmarks convolution kernels for every new input shape, i.e. every new
+  text/audio length, which made long-form chunks run at RTF 4–11 instead of about 2.3.
+  The find-db lives in `models/.cache/miopen`.
 - **Generation limits:** each step = 4 latent frames at 25 Hz = 0.16 s, and `max_len=4096` gives about 655 s
   (≈1,400–1,500 Indonesian words, about 2.3 words/s). The KV cache is 8192 tokens for text (≈2.5
   tokens/word) plus audio steps. Keep chunks around 50–200 words for stability.
@@ -76,19 +77,19 @@ Pushing a new `:rocm` leaves the previous version untagged. Delete it to keep a 
   control_instruction, ref_wav, use_prompt_text, prompt_text_value, cfg_value, do_normalize, denoise,
   dit_steps and seed_value. Without `--ref`, chunk 1's first 12 s become the reference. Chunks are cached in
   `output/<name>_parts/` keyed by index and text hash; `settings.json` there blocks mixing voices.
-- **VRAM:** VoxCPM2 peaks at about 5.8 GB, and Whisper adds about 1.5 GB once ASR has run. The owner also runs Ollama on the same 12 GB card;
-  "HIP out of memory" usually means an Ollama model is loaded. Don't unload it without asking.
+- **VRAM:** VoxCPM2 peaks at about 5.8 GB, and Whisper adds about 1.5 GB once ASR has run. On 12 GB cards,
+  ensure other GPU workloads (e.g. Ollama) are not holding VRAM before starting.
 
 ## Build, run, test
 
 ```bash
-PUSH=0 ./build.sh                      # build ghcr.io/varkir/voxcpm:rocm locally
-./build.sh                             # build + push (needs: podman login ghcr.io)
-./run.sh                               # WebUI on :4000, network varkir, IP 10.20.0.11
-NETWORK= IP= PORT=8808 ./run.sh        # without the custom network
-ENGINE=echo ./run.sh                   # print the docker-style command without running (podman adds keep-groups)
-./longform.sh buku.txt --dry-run        # long text: show the chunking
-./longform.sh buku.txt --voice "..."   # long text -> output/buku.{wav,mp3} (WebUI must be running)
+./build.sh                          # build ghcr.io/varkir/voxcpm:rocm locally (PUSH=0 default)
+PUSH=1 ./build.sh                   # build + push (needs: podman login ghcr.io)
+./run.sh                            # WebUI on :7770, universal host network port mapping
+NETWORK=my_net IP=10.0.0.10 ./run.sh # optional custom network & static IP
+ENGINE=echo ./run.sh                # print the docker-style command without running (podman adds keep-groups)
+./longform.sh buku.txt --dry-run    # long text: show the chunking
+./longform.sh buku.txt --voice "..." # long text -> output/buku.{wav,mp3} (WebUI must be running)
 ```
 
 Smoke tests, in order of cost:
@@ -97,7 +98,7 @@ Smoke tests, in order of cost:
    `podman run --rm --device /dev/kfd --device /dev/dri --group-add keep-groups --security-opt label=disable --security-opt apparmor=unconfined -e HSA_OVERRIDE_GFX_VERSION=10.3.0 ghcr.io/varkir/voxcpm:rocm python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"`
 2. Startup check: the log shows `GPU: AMD Radeon RX 6700 XT (gfx1030)` and then `Running on local URL`.
 3. End-to-end through the WebUI API, from inside the running container:
-   `podman exec voxcpm python -c "from gradio_client import Client; print(Client('http://localhost:4000/').predict('Halo, ini tes.', '', None, api_name='/generate'))"`
+   `podman exec voxcpm python -c "from gradio_client import Client; print(Client('http://localhost:7770/').predict('Halo, ini tes.', '', None, api_name='/generate'))"`
    The `/generate` arguments are text, control_instruction and ref_wav. The first call takes 1–3 min; later calls a few seconds.
 
 A first-run log line `/opt/amdgpu/share/libdrm/amdgpu.ids: No such file` would be a regression
@@ -105,8 +106,7 @@ A first-run log line `/opt/amdgpu/share/libdrm/amdgpu.ids: No such file` would b
 
 ## Conventions
 
-- Shell: `set -euo pipefail`, env-var configuration with defaults, no hard-coded user paths in
-  `build/docker/rocm/*`. Machine-specific values belong only in this repo's wrappers.
+- Shell: `set -euo pipefail`, env-var configuration with defaults, no hard-coded user paths anywhere in this repo.
 - Changes to `build/docker/rocm/` go on branch `docker-rocm` of `varkir/VoxCPM`; that branch backs
   the open upstream PR OpenBMB/VoxCPM#444, so keep it generic and English.
 - `README.md` here is Indonesian and for non-technical users: one command per code block, explain
