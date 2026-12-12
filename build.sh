@@ -11,9 +11,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 BASE="${BASE:-$(dirname "$HERE")}"          # folder induk: berisi build/ (repo VoxCPM)
 
+UPSTREAM_BUILD="$BASE/build/docker/rocm/build.sh"
+if [ ! -f "$UPSTREAM_BUILD" ]; then
+    echo "Error: Script build upstream tidak ditemukan di $UPSTREAM_BUILD" >&2
+    echo "Silakan clone repo VoxCPM branch docker-rocm ke folder build terlebih dahulu:" >&2
+    echo "  git clone -b docker-rocm https://github.com/varkir/VoxCPM.git \"$BASE/build\"" >&2
+    exit 1
+fi
+
 export REGISTRY="${REGISTRY:-ghcr.io/varkir}"
 export IMAGE_NAME="${IMAGE_NAME:-voxcpm}" TAG="${TAG:-rocm}"
 export SOURCE_URL="${SOURCE_URL:-https://github.com/varkir/VoxCPM-ROCM}"
 export PUSH="${PUSH:-1}" SHA_TAG="${SHA_TAG:-0}" LOCAL_TAG="${LOCAL_TAG:-0}"
 
-exec "$BASE/build/docker/rocm/build.sh" "$@"
+exec "$UPSTREAM_BUILD" "$@"
